@@ -18,10 +18,11 @@ $passedTests = 0
 $failedTests = 0
 
 # Funcao para fazer login
-function Get-AuthCookies {
+function Get-AuthSession {
     try {
-        $loginResponse = Invoke-WebRequest -Uri "$baseUrl/api/auth/login" -Method POST -Body $loginData -ContentType "application/json" -UseBasicParsing
-        return $loginResponse.Headers["Set-Cookie"]
+        $sess = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+        $null = Invoke-WebRequest -Uri "$baseUrl/api/auth/login" -Method POST -Body $loginData -ContentType "application/json" -WebSession $sess -UseBasicParsing
+        return $sess
     } catch {
         Write-Host "ERRO CRITICO: Falha no login - $($_.Exception.Message)" -ForegroundColor Red
         return $null
@@ -43,15 +44,10 @@ function Test-API {
     Write-Host "   Testando: $Name" -ForegroundColor White
     
     try {
-        $requestHeaders = $Headers.Clone()
-        if ($cookies) {
-            $requestHeaders["Cookie"] = $cookies
-        }
-        
         if ($Method -eq "GET") {
-            $response = Invoke-WebRequest -Uri $Url -Method GET -Headers $requestHeaders -UseBasicParsing
+            $response = Invoke-WebRequest -Uri $Url -Method GET -WebSession $session -UseBasicParsing
         } else {
-            $response = Invoke-WebRequest -Uri $Url -Method $Method -Body $Body -ContentType "application/json" -Headers $requestHeaders -UseBasicParsing
+            $response = Invoke-WebRequest -Uri $Url -Method $Method -Body $Body -ContentType "application/json" -WebSession $session -UseBasicParsing
         }
         
         $status = $response.StatusCode
@@ -72,7 +68,8 @@ function Test-API {
             Write-Host "   Dados: Resposta nao e JSON" -ForegroundColor Yellow
         }
         
-        $success = ($status -eq 200)
+        # Status 200 (OK) e 201 (Created) são considerados sucesso
+        $success = ($status -eq 200 -or $status -eq 201)
         if ($success) { $global:passedTests++ } else { $global:failedTests++ }
         
         $global:results += @{
@@ -100,8 +97,8 @@ function Test-API {
 
 # Iniciar testes
 Write-Host "1. FAZENDO LOGIN..." -ForegroundColor Yellow
-$cookies = Get-AuthCookies
-if (-not $cookies) {
+$session = Get-AuthSession
+if (-not $session) {
     Write-Host "ERRO: Nao foi possivel fazer login. Abortando testes." -ForegroundColor Red
     exit 1
 }
@@ -116,10 +113,16 @@ Test-API -Name "Auth Refresh" -Url "$baseUrl/api/auth/refresh" -Method "POST"
 # Testes de Funcionarios
 Write-Host "3. TESTANDO APIs DE FUNCIONARIOS..." -ForegroundColor Yellow
 Test-API -Name "Listar Funcionarios" -Url "$baseUrl/api/funcionarios"
+# Obter email único para teste
+$timestamp = (Get-Date).Ticks
+$testEmail = "teste.api.$timestamp@gmw.com"
+
 Test-API -Name "Criar Funcionario" -Url "$baseUrl/api/funcionarios" -Method "POST" -Body (@{
-    nome = "Teste API"
-    email = "teste.api@gmw.com"
-    senha = "123456"
+    name = "Funcionario Teste API"
+    email = $testEmail
+    telefone = "11999999999"
+    cargo = "Desenvolvedor"
+    departamento = "TI"
     role = "FUNCIONARIO"
     ativo = $true
 } | ConvertTo-Json)
@@ -127,36 +130,62 @@ Test-API -Name "Criar Funcionario" -Url "$baseUrl/api/funcionarios" -Method "POS
 # Testes de Clientes
 Write-Host "4. TESTANDO APIs DE CLIENTES..." -ForegroundColor Yellow
 Test-API -Name "Listar Clientes" -Url "$baseUrl/api/clientes"
+# Obter email único para teste
+$timestamp = (Get-Date).Ticks
+$testClienteEmail = "teste.cliente.$timestamp@exemplo.com"
+
 Test-API -Name "Criar Cliente" -Url "$baseUrl/api/clientes" -Method "POST" -Body (@{
     nome = "Cliente Teste API"
-    email = "teste@cliente.com"
+    email = $testClienteEmail
     telefone = "11999999999"
     endereco = "Rua Teste, 123"
-    ativo = $true
 } | ConvertTo-Json)
 
 # Testes de Projetos
 Write-Host "5. TESTANDO APIs DE PROJETOS..." -ForegroundColor Yellow
 Test-API -Name "Listar Projetos" -Url "$baseUrl/api/projetos"
+
+# Obter um cliente real para usar na criação do projeto
+try {
+    $clientesResp = Invoke-WebRequest -Uri "$baseUrl/api/clientes" -Method GET -WebSession $session -UseBasicParsing
+    $clientesJson = $clientesResp.Content | ConvertFrom-Json
+    $firstClienteId = $null
+    if ($clientesJson.success -and $clientesJson.data.Count -gt 0) {
+        $firstClienteId = $clientesJson.data[0].id
+    }
+} catch {}
+
 Test-API -Name "Criar Projeto" -Url "$baseUrl/api/projetos" -Method "POST" -Body (@{
     nome = "Projeto Teste API"
     descricao = "Projeto criado via teste de API"
-    clienteId = "cliente-mock"
+    clienteId = $firstClienteId
     status = "ATIVO"
 } | ConvertTo-Json)
 
 # Testes de Lancamentos
 Write-Host "6. TESTANDO APIs DE LANCAMENTOS..." -ForegroundColor Yellow
 Test-API -Name "Listar Lancamentos" -Url "$baseUrl/api/lancamentos"
+
+# Descobrir IDs reais para lançamento
+try {
+    $funcsResp = Invoke-WebRequest -Uri "$baseUrl/api/funcionarios" -Method GET -WebSession $session -UseBasicParsing
+    $funcs = ($funcsResp.Content | ConvertFrom-Json).data
+    $firstFuncId = if ($funcs.Count -gt 0) { $funcs[0].id } else { $null }
+} catch {}
+
+try {
+    $projsResp = Invoke-WebRequest -Uri "$baseUrl/api/projetos" -Method GET -WebSession $session -UseBasicParsing
+    $projs = ($projsResp.Content | ConvertFrom-Json).data
+    $firstProjId = if ($projs.Count -gt 0) { $projs[0].id } else { $null }
+} catch {}
+
 Test-API -Name "Criar Lancamento" -Url "$baseUrl/api/lancamentos" -Method "POST" -Body (@{
-    funcionarioId = "funcionario-mock"
-    projetoId = "projeto-mock"
-    data = "2025-10-23"
-    horas = 8.0
+    funcionarioId = $firstFuncId
+    projetoId = $firstProjId
+    data = (Get-Date -Format 'yyyy-MM-dd')
+    horas = 2.5
     descricao = "Teste de API"
-    valorHora = 100.0
-    valorTotal = 800.0
-    aprovado = $false
+    valorTotal = 0
 } | ConvertTo-Json)
 
 # Testes de Dashboard
@@ -196,14 +225,14 @@ Write-Host ""
 $errors = $results | Where-Object { -not $_.Success }
 if ($errors.Count -gt 0) {
     Write-Host "APIs COM PROBLEMAS:" -ForegroundColor Red
-    foreach ($error in $errors) {
-        $statusText = switch ($error.Status) {
+    foreach ($apiError in $errors) {
+        $statusText = switch ($apiError.Status) {
             401 { "Nao Autorizado" }
             404 { "Nao Encontrado" }
             500 { "Erro Interno" }
-            default { "Status $($error.Status)" }
+            default { "Status $($apiError.Status)" }
         }
-        Write-Host "   • $($error.Name): $statusText" -ForegroundColor Red
+        Write-Host "   • $($apiError.Name): $statusText" -ForegroundColor Red
     }
 }
 

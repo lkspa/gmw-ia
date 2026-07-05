@@ -1,0 +1,58 @@
+# Dependências
+node_modules
+npm-debug.log
+yarn-error.log
+package-lock.json
+yarn.lock
+
+# Build
+.next
+out
+dist
+build
+
+# Ambiente
+.env
+.env.local
+.env*.local
+
+# Logs
+*.log
+logs
+
+# Git
+.git
+.gitignore
+
+# Docker
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Backups locais (não incluir no container)
+backups
+
+# Testes
+coverage
+.nyc_output
+
+# Temporários
+tmp
+temp
+*.tmp
+
+
+
+
+
+

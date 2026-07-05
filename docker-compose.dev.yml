@@ -1,0 +1,20 @@
+# Docker Compose para desenvolvimento (com hot-reload)
+# Use: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+version: '3.8'
+
+services:
+  app:
+    volumes:
+      - ./gmw_intranet:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NODE_ENV=development
+    command: npm run dev
+
+
+
+
+
+

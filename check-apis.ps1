@@ -2,7 +2,7 @@
 Write-Host "=== CHECK DE APIs APOS LOGIN ===" -ForegroundColor Cyan
 Write-Host ""
 
-# Login primeiro
+# Login primeiro usando WebSession
 Write-Host "1. Fazendo login..." -ForegroundColor Yellow
 $loginData = @{
     # Padrão de testes: Mario (ADMIN)
@@ -10,10 +10,10 @@ $loginData = @{
     password = "admin123"
 } | ConvertTo-Json
 
+$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+
 try {
-    $loginResponse = Invoke-WebRequest -Uri "http://localhost:3000/api/auth/login" -Method POST -Body $loginData -ContentType "application/json" -UseBasicParsing
-    $cookies = $loginResponse.Headers["Set-Cookie"]
-    if (-not $cookies) { throw "Cookie de autenticação não retornado" }
+    $loginResponse = Invoke-WebRequest -Uri "http://localhost:3000/api/auth/login" -Method POST -Body $loginData -ContentType "application/json" -WebSession $session -UseBasicParsing
     Write-Host "   Login realizado com sucesso" -ForegroundColor Green
 } catch {
     Write-Host "   Falha no login: $($_.Exception.Message)" -ForegroundColor Red
@@ -44,9 +44,9 @@ foreach ($api in $apis) {
     
     try {
         if ($api.method -eq "GET") {
-            $response = Invoke-WebRequest -Uri "http://localhost:3000$($api.url)" -Method GET -Headers @{"Cookie"=$cookies} -UseBasicParsing
+            $response = Invoke-WebRequest -Uri "http://localhost:3000$($api.url)" -Method GET -WebSession $session -UseBasicParsing
         } else {
-            $response = Invoke-WebRequest -Uri "http://localhost:3000$($api.url)" -Method $api.method -Headers @{"Cookie"=$cookies} -UseBasicParsing
+            $response = Invoke-WebRequest -Uri "http://localhost:3000$($api.url)" -Method $api.method -WebSession $session -UseBasicParsing
         }
         
         $status = $response.StatusCode
