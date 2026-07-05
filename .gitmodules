@@ -1,0 +1,3 @@
+[submodule "gmw_intranet"]
+	path = gmw_intranet
+	url = https://github.com/lkspa/gmw_intranet.git

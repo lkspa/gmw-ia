@@ -1,0 +1,17 @@
+# Backups e dados sensíveis
+backups/
+*.sql
+*.sql.gz
+dados-pessoal.csv
+
+# Logs de teste temporários
+relatorio-testes-*.txt
+run-now-*.txt
+
+# Node (submodulo)
+gmw_intranet/node_modules/
+gmw_intranet/.next/
+
+# Ambiente
+.env
+.env.local
